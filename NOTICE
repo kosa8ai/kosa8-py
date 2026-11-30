@@ -1,0 +1,3 @@
+The MIT License in LICENSE covers the source code in this repository, the kosa8
+Python SDK (the kosa8 package on PyPI), only. It does not cover kosa8 itself (the kosa8 CLI, the kosa8d
+daemon or any other kosa8 software), which is licensed separately.
