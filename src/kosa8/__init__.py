@@ -67,6 +67,8 @@ from .cloud_api import (
     CloudRL,
     CloudRuns,
     CloudWebhooks,
+    RL_ALERT,
+    RL_RUN_FINISHED,
     repo_body,
 )
 from .cloud_features import (
@@ -193,6 +195,8 @@ __all__ = [
     "CLOUD_SIZES",
     "END_REASONS",
     "ON_TIMEOUT",
+    "RL_ALERT",
+    "RL_RUN_FINISHED",
     "CloudBackgroundExec",
     "CloudSnapshots",
     "CloudPreviews",

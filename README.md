@@ -249,6 +249,17 @@ cloud.benchmarks.prepare("swe-bench-verified", 20, seed=1)   # build 20 environm
 
 cloud.rl.compare(["run_a", "run_b"]); cloud.rl.alerts()
 cloud.rl.create_alert("infra_rate", 0.2, run_id="run_a")
+
+# RL evals: pass@1 with a 95% interval, pass@k and pass^k, infra failures left out
+s = cloud.rl.tasks("run_b", mask_infra=True)["summary"]   # s["pass_at_1"], s["ci95"], s["pass_at_k"]
+base, new = cloud.rl.compare(["run_a", "run_b"], mask_infra=True)   # the baseline first
+new["paired"]["verdict"], new["paired"]["regressed"]      # "worse", ["task-17", ...]
+cloud.rl.leaderboard(project="swe")["runs"]               # ranked by pass@1, tied/behind the leader
+cloud.rl.rollouts("run_b", outcome="model", review="unreviewed", sort="reward", order="asc")
+cloud.rl.export("run_b", format="csv", outcome="infra")   # bytes; filters as on rollouts()
+cloud.rl.export_tasks("run_b", format="csv"); cloud.rl.export_runs(format="jsonl")
+cloud.rl.annotate("run_b", "ro_...", label="reward-hack", score=0)
+cloud.webhooks.create("https://me.example/kosa8", events=[kosa8.RL_RUN_FINISHED])
 cloud.functions.invocations("hello", limit=20)
 box.previews.delete(3000); box.schedules.delete("sch_..."); box.code_contexts.delete("default")
 ```
