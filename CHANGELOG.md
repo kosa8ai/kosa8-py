@@ -1,7 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 - 2026-12-01
 
+- RL evals (`cloud.rl`, sync and async), for the API from 2026-12-01:
+  - `tasks(run_id, sort=, limit=, mask_infra=)`: the run by task with `summary`: pass@1 with `stderr` and `ci95` (over tasks, not pooled rollouts), `pass_at_k`, `pass_hat_k` (pass^k), `attempts` and the spread across `seeds`. `mask_infra=True` leaves out failures on kosa8's side (infra, quota). `export_tasks(run_id, format="csv"|"jsonl", mask_infra=)` downloads every task.
+  - `compare(run_ids, mask_infra=)` takes the baseline first; each later run carries `paired` (diff, ci95, `verdict` better/worse/same/insufficient, `regressed` and `fixed` tasks). `compare_full()` answers the whole body (`baseline_id`, `mask_infra`).
+  - `leaderboard(project=, status=, mask_infra=, limit=)`: the org's runs ranked by pass@1 with 95% intervals and `vs_leader` (leader, tied, behind).
+  - `export_runs(format="csv"|"jsonl", project=, status=)`: every run with its summary.
+  - `rollouts()` takes the `task`, `group`, `id`, `outcome`, `review`, `label` and `variance` filters, and `sort`/`order`; `stats(run_id, **filters)` aggregates over the same filters.
+  - `export(run_id, format="jsonl"|"csv", **filters)` honours the filters and writes CSV; `export_rows()` parses the JSON lines. `export(run_id)` still answers every rollout as JSON lines.
+  - `grid(run_id)`, `timeline(run_id, rollout_id=, sandbox_id=, kind=, text=, limit=, before_seq=)`, `annotate(run_id, rollout_id, label=, score=, comment=)` and `unannotate(run_id, rollout_id)`.
+  - Arguments are checked before anything is sent (formats, sorts, outcomes, labels, rollout ids, limits).
+  - `kosa8.RL_RUN_FINISHED` (`"rl.run.finished"`, sent once when a run leaves running) and `kosa8.RL_ALERT` name the RL webhook events for `cloud.webhooks.create(url, events=[...])`.
 - Background commands: `job.status()`, `job.read()` and `job.stop()` keep the `id`, `pid`, `output_path` and `exit_path` the start answered when a later read answers them as null (the status read carries no pid). Before, a null `id` made the next `stop()` fail with a `TypeError`.
 - README: secret names are lower case (`openai`, `npm-token`); kosa8 Cloud refuses `OPENAI` with 400 `invalid_secret`.
 

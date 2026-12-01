@@ -273,6 +273,70 @@ class AsyncCloudBenchmarks(AsyncCalls, CloudBenchmarks):
 # ---------------------------------------------------------------------------
 # RL runs, compare and alerts
 
+#: The webhook event sent once when a run leaves ``running`` (finished or
+#: failed, by PATCH or its eval job ending): ``run``, ``job_id``,
+#: ``summary`` (rollouts, passed, pass_rate, ...), ``url``, ``export_path``.
+RL_RUN_FINISHED = "rl.run.finished"
+#: The webhook event an RL alert rule sends.
+RL_ALERT = "rl.alert"
+RUN_STATUSES = ("running", "finished", "failed")
+ROLLOUT_SORTS = ("reward", "duration_ms", "step", "created_at", "exit")
+TASK_SORTS = ("fail", "n", "reward")
+FAILURE_CLASSES = ("ok", "exit_nonzero", "timeout", "oom", "infra", "quota", "client")
+OUTCOMES = ("ok", "failed", "infra", "model")
+TIMELINE_KINDS = ("exec", "file", "network", "lifecycle")
+_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,39}$")
+_FILTERS = ("step", "failure_class", "min_reward", "max_reward", "sandbox_id", "id", "task", "group",
+            "review", "label", "outcome", "variance")
+
+
+def _format(fmt: Any) -> None:
+    if fmt not in ("jsonl", "csv"):
+        raise ValueError(f"format must be jsonl or csv, got {fmt!r}")
+
+
+def _status(status: Any) -> None:
+    if status is not None and status not in RUN_STATUSES:
+        raise ValueError(f"status must be one of {', '.join(RUN_STATUSES)}, got {status!r}")
+
+
+def _compare_query(run_ids: Sequence[str], mask_infra: Optional[bool]) -> str:
+    ids = [run_ids] if isinstance(run_ids, str) else list(dict.fromkeys(run_ids))
+    if not 2 <= len(ids) <= 4:
+        raise ValueError("compare takes 2 to 4 different run ids, the baseline first")
+    return query({"ids": ids, "mask_infra": mask_infra})
+
+
+def _rollout_filters(**f: Any) -> Dict[str, Any]:
+    """The rollout filters :meth:`CloudRL.rollouts`, ``stats`` and ``export``
+    take, checked before sending; an unknown keyword is a TypeError."""
+    bad = [k for k in f if k not in _FILTERS]
+    if bad:
+        raise TypeError(f"unknown rollout filter {bad[0]!r}; the filters are {', '.join(_FILTERS)}")
+    out = {k: v for k, v in f.items() if v is not None}
+    if "step" in out:
+        _whole("step", out["step"], 0)
+    if "failure_class" in out and out["failure_class"] not in FAILURE_CLASSES:
+        raise ValueError(f"failure_class must be one of {', '.join(FAILURE_CLASSES)}, got {out['failure_class']!r}")
+    if "outcome" in out and out["outcome"] not in OUTCOMES:
+        raise ValueError(f"outcome must be one of {', '.join(OUTCOMES)}, got {out['outcome']!r}")
+    if "review" in out and out["review"] not in ("reviewed", "unreviewed"):
+        raise ValueError(f"review must be reviewed or unreviewed, got {out['review']!r}")
+    if "variance" in out:
+        if out["variance"] is True:
+            out["variance"] = "high"
+        if out["variance"] != "high":
+            raise ValueError(f"variance must be 'high', got {out['variance']!r}")
+    if "label" in out and not _LABEL_RE.match(str(out["label"])):
+        raise ValueError("label is 1-40 letters, digits, spaces or _.:-, starting with a letter or digit")
+    for k in ("task", "group"):
+        if k in out and not (isinstance(out[k], str) and 1 <= len(out[k]) <= 128):
+            raise ValueError(f"{k} must be 1 to 128 characters")
+    if "id" in out and not re.match(r"^ro_[A-Za-z0-9]{1,40}$", str(out["id"])):
+        raise ValueError(f"id is not a rollout id (ro_...), got {out['id']!r}")
+    return out
+
+
 class CloudRL(Calls):
     """RL runs as the API keeps them (``cloud.rl``). :class:`kosa8.rl.Run`
     records rollouts into a run; these read and manage runs, compare them and
@@ -306,26 +370,213 @@ class CloudRL(Calls):
 
     def rollouts(self, run_id: str, *, step: Optional[int] = None, failure_class: Optional[str] = None,
                  min_reward: Optional[float] = None, max_reward: Optional[float] = None,
-                 sandbox_id: Optional[str] = None, limit: Optional[int] = None,
-                 cursor: Optional[str] = None) -> Dict[str, Any]:
-        """One page of a run's rollouts, newest first: ``{"rollouts": [...], "next_cursor"}``."""
-        _need("run_id", run_id)
-        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/rollouts" + query({
-            "step": step, "failure_class": failure_class, "min_reward": min_reward, "max_reward": max_reward,
-            "sandbox_id": sandbox_id, "limit": limit, "cursor": cursor,
-        }), then=as_dict)
+                 sandbox_id: Optional[str] = None, id: Optional[str] = None,  # noqa: A002
+                 task: Optional[str] = None, group: Optional[str] = None,
+                 review: Optional[str] = None, label: Optional[str] = None, outcome: Optional[str] = None,
+                 variance: Optional[str] = None, sort: Optional[str] = None, order: Optional[str] = None,
+                 limit: Optional[int] = None, cursor: Optional[str] = None) -> Dict[str, Any]:
+        """One page of a run's rollouts: ``{"rollouts": [...], "next_cursor"}``.
 
-    def export(self, run_id: str) -> bytes:
-        """Every rollout of a run as JSON lines, oldest first."""
-        _need("run_id", run_id)
-        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/export?format=jsonl", raw=True)
+        Newest first by default. ``sort`` (``reward``, ``duration_ms``,
+        ``step``, ``created_at``, ``exit``) and ``order`` (``asc``/``desc``)
+        change the order; then the answer has ``more`` instead of a cursor
+        (a cursor pages only the default order). The filters are the ones
+        :meth:`stats` and :meth:`export` take, so a review queue is::
 
-    def compare(self, run_ids: Sequence[str]) -> List[Dict[str, Any]]:
-        """Two to four runs side by side: each ``{"run", "summary"}``."""
-        ids = [run_ids] if isinstance(run_ids, str) else list(dict.fromkeys(run_ids))
-        if not 2 <= len(ids) <= 4:
-            raise ValueError("compare takes 2 to 4 different run ids")
-        return self._call("GET", "/v1/rl/compare" + query({"ids": ids}), then=key("runs", list))
+            page = cloud.rl.rollouts("run_a", outcome="model", review="unreviewed",
+                                     sort="reward", order="asc", limit=50)
+
+        ``task`` is the task as :meth:`tasks` names it (or a group);
+        ``group`` a GRPO group or an eval job's task id; ``id`` one rollout;
+        ``outcome`` one of ``ok``, ``failed``, ``infra`` (kosa8's side) or
+        ``model`` (the policy's); ``review`` ``reviewed`` or ``unreviewed``;
+        ``label`` an annotation label; ``variance="high"`` the groups whose
+        rewards spread over half the run's range.
+        """
+        _need("run_id", run_id)
+        if sort is not None and sort not in ROLLOUT_SORTS:
+            raise ValueError(f"sort must be one of {', '.join(ROLLOUT_SORTS)}, got {sort!r}")
+        if order is not None and order not in ("asc", "desc"):
+            raise ValueError(f"order must be asc or desc, got {order!r}")
+        if cursor is not None and ((sort or "created_at") != "created_at" or (order or "desc") != "desc"):
+            raise ValueError("cursor pages only the default order (sort='created_at', order='desc')")
+        if limit is not None:
+            _whole("limit", limit, 1, 500)
+        params = _rollout_filters(step=step, failure_class=failure_class, min_reward=min_reward, max_reward=max_reward,
+                                  sandbox_id=sandbox_id, id=id, task=task, group=group, review=review, label=label,
+                                  outcome=outcome, variance=variance)
+        params.update({"sort": sort, "order": order, "limit": limit, "cursor": cursor})
+        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/rollouts" + query(params), then=as_dict)
+
+    def stats(self, run_id: str, **filters: Any) -> Dict[str, Any]:
+        """Aggregates over the rollouts the filters match (the same keywords
+        as :meth:`rollouts`, without paging): ``count``, ``ok``,
+        ``success_rate``, ``infra_failures`` vs ``model_failures``,
+        ``reward`` (with a 20-bin ``histogram``), ``reviewed`` and
+        ``labels``::
+
+            cloud.rl.stats("run_a", step=40)["reward"]["mean"]
+        """
+        _need("run_id", run_id)
+        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/stats" + query(_rollout_filters(**filters)),
+                          then=key("stats", dict))
+
+    def export(self, run_id: str, *, format: str = "jsonl", **filters: Any) -> bytes:  # noqa: A002
+        """Every rollout of a run the filters match (all of them without
+        filters), oldest first, each with its annotation, as the file the API
+        sends: JSON lines (``format="jsonl"``, the default) or CSV
+        (``format="csv"``). The filters are :meth:`rollouts`'s::
+
+            open("infra.csv", "wb").write(cloud.rl.export("run_a", format="csv", outcome="infra"))
+        """
+        _need("run_id", run_id)
+        _format(format)
+        params: Dict[str, Any] = {"format": format}
+        params.update(_rollout_filters(**filters))
+        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/export" + query(params), raw=True)
+
+    def export_rows(self, run_id: str, **filters: Any) -> List[Dict[str, Any]]:
+        """:meth:`export` as JSON lines, parsed: a list of rollout dicts."""
+        _need("run_id", run_id)
+        params: Dict[str, Any] = {"format": "jsonl"}
+        params.update(_rollout_filters(**filters))
+        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/export" + query(params), raw=True, then=_ndjson)
+
+    def tasks(self, run_id: str, *, sort: Optional[str] = None, limit: Optional[int] = None,
+              mask_infra: Optional[bool] = None) -> Dict[str, Any]:
+        """A run's rollouts by task, the worst first, and the eval numbers.
+
+        A task is ``meta.task_id``, else ``meta.task``, else the group. The
+        answer has ``tasks`` (each ``task``, ``attempts``, ``passed``,
+        ``pass_rate``, ``any_pass``, ``reward_mean``, ``duration_ms``,
+        ``top_failure``), ``total``, ``without_task``, ``more`` and
+        ``summary``: ``pass_at_1`` with ``stderr`` and ``ci95`` (over tasks,
+        never pooled rollouts), ``pass_at_k`` and ``pass_hat_k`` (``{"1":
+        ..., "2": ..., ...}`` for every k all tasks reach), ``attempts`` and
+        ``seeds`` (the run by ``meta.seed``, with the spread across seeds).
+        ``mask_infra=True`` leaves out what failed on kosa8's side (infra,
+        quota). ``sort`` is ``fail`` (default), ``n`` or ``reward``::
+
+            s = cloud.rl.tasks("run_a", mask_infra=True)["summary"]
+            print(s["pass_at_1"], s["ci95"], s["pass_at_k"])
+        """
+        _need("run_id", run_id)
+        if sort is not None and sort not in TASK_SORTS:
+            raise ValueError(f"sort must be one of {', '.join(TASK_SORTS)}, got {sort!r}")
+        if limit is not None:
+            _whole("limit", limit, 1, 500)
+        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/tasks" + query(
+            {"sort": sort, "limit": limit, "mask_infra": mask_infra}), then=as_dict)
+
+    def export_tasks(self, run_id: str, *, format: str = "csv", sort: Optional[str] = None,  # noqa: A002
+                     mask_infra: Optional[bool] = None) -> bytes:
+        """Every task of a run (up to 50,000) as CSV (default) or JSON lines,
+        the same rows as :meth:`tasks`."""
+        _need("run_id", run_id)
+        _format(format)
+        if sort is not None and sort not in TASK_SORTS:
+            raise ValueError(f"sort must be one of {', '.join(TASK_SORTS)}, got {sort!r}")
+        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/tasks" + query(
+            {"format": format, "sort": sort, "mask_infra": mask_infra}), raw=True)
+
+    def grid(self, run_id: str) -> Dict[str, Any]:
+        """One tile per rollout (or eval-job task), in order: ``tiles`` (a
+        string of state letters: w waiting, r running, d done, e error, c
+        cancelled), ``ids``, ``names``, ``group`` (tiles per letter past
+        10,000), ``source`` and ``counts``."""
+        _need("run_id", run_id)
+        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/grid", then=as_dict)
+
+    def timeline(self, run_id: str, *, rollout_id: Optional[str] = None, sandbox_id: Optional[str] = None,
+                 kind: Optional[str] = None, text: Optional[str] = None, limit: Optional[int] = None,
+                 before_seq: Optional[int] = None) -> Dict[str, Any]:
+        """What the run's sandboxes did, newest first: ``{"events": [...],
+        "next_before_seq", "argv_shown"}``. ``kind`` is ``exec``, ``file``,
+        ``network`` or ``lifecycle``; ``text`` searches the action and its
+        detail. From the audit log, so never output or file contents."""
+        _need("run_id", run_id)
+        if kind is not None and kind not in TIMELINE_KINDS:
+            raise ValueError(f"kind must be one of {', '.join(TIMELINE_KINDS)}, got {kind!r}")
+        if limit is not None:
+            _whole("limit", limit, 1, 500)
+        return self._call("GET", f"/v1/rl/runs/{q(run_id)}/timeline" + query({
+            "rollout_id": rollout_id, "sandbox_id": sandbox_id, "kind": kind, "q": text, "limit": limit,
+            "before_seq": before_seq}), then=as_dict)
+
+    def annotate(self, run_id: str, rollout_id: str, *, label: Optional[str] = None, score: Optional[float] = None,
+                 comment: Optional[str] = None) -> Dict[str, Any]:
+        """Label, score and comment on a rollout; answers the annotation.
+        It replaces the whole annotation: fields left out are cleared::
+
+            cloud.rl.annotate("run_a", "ro_1", label="reward-hack", score=0, comment="edited the test")
+        """
+        _need("run_id", run_id)
+        _need("rollout_id", rollout_id)
+        if label is None and score is None and comment is None:
+            raise ValueError("give label, score or comment (unannotate() removes an annotation)")
+        if label is not None and not _LABEL_RE.match(label):
+            raise ValueError("label is 1-40 letters, digits, spaces or _.:-, starting with a letter or digit")
+        if comment is not None and len(comment) > 2000:
+            raise ValueError("comment is at most 2000 characters")
+        body = {k: v for k, v in (("label", label), ("score", score), ("comment", comment)) if v is not None}
+        return self._call("PUT", f"/v1/rl/runs/{q(run_id)}/rollouts/{q(rollout_id)}/annotation", body,
+                          then=key("annotation", dict))
+
+    def unannotate(self, run_id: str, rollout_id: str) -> Dict[str, Any]:
+        """Remove a rollout's annotation: ``{"rollout_id", "deleted"}``."""
+        _need("run_id", run_id)
+        _need("rollout_id", rollout_id)
+        return self._call("DELETE", f"/v1/rl/runs/{q(run_id)}/rollouts/{q(rollout_id)}/annotation", then=as_dict)
+
+    def compare(self, run_ids: Sequence[str], *, mask_infra: Optional[bool] = None) -> List[Dict[str, Any]]:
+        """Two to four runs side by side, the first the baseline: each
+        ``{"run", "summary"}``, the summary with ``pass_at_1`` (``value``,
+        ``stderr``, ``ci95``, ``tasks``); each run after the first also has
+        ``paired``, the test against the baseline on the tasks both ran:
+        ``diff``, ``ci95``, ``verdict`` (``better``, ``worse``, ``same`` or
+        ``insufficient``), ``regressed`` and ``fixed`` (the first 20 of
+        each; ``regressed_count``, ``fixed_count``)::
+
+            base, new = cloud.rl.compare(["run_base", "run_new"], mask_infra=True)
+            if new["paired"]["verdict"] == "worse":
+                print("regressed:", new["paired"]["regressed"])
+        """
+        return self._call("GET", "/v1/rl/compare" + _compare_query(run_ids, mask_infra), then=key("runs", list))
+
+    def compare_full(self, run_ids: Sequence[str], *, mask_infra: Optional[bool] = None) -> Dict[str, Any]:
+        """:meth:`compare`'s whole answer: ``{"runs", "baseline_id", "mask_infra"}``."""
+        return self._call("GET", "/v1/rl/compare" + _compare_query(run_ids, mask_infra), then=as_dict)
+
+    def leaderboard(self, *, project: Optional[str] = None, status: Optional[str] = None,
+                    mask_infra: Optional[bool] = None, limit: Optional[int] = None) -> Dict[str, Any]:
+        """The org's newest 100 runs (by ``project`` and ``status``) ranked by
+        pass@1 over their tasks: ``{"runs": [...], "considered", "ranked",
+        "mask_infra"}``. Each row has ``rank``, ``run``, ``tasks``,
+        ``pass_at_1``, ``stderr``, ``ci95`` and ``vs_leader`` (``leader``,
+        ``tied`` within the error bars, or ``behind``). Unpaired: use
+        :meth:`compare` for a paired test of two runs::
+
+            for row in cloud.rl.leaderboard(project="swe", mask_infra=True)["runs"]:
+                print(row["rank"], row["run"]["name"], row["pass_at_1"], row["ci95"], row["vs_leader"])
+        """
+        _status(status)
+        if limit is not None:
+            _whole("limit", limit, 1, 100)
+        return self._call("GET", "/v1/rl/leaderboard" + query(
+            {"project": project, "status": status, "mask_infra": mask_infra, "limit": limit}), then=as_dict)
+
+    def export_runs(self, *, format: str = "csv", project: Optional[str] = None,  # noqa: A002
+                    status: Optional[str] = None) -> bytes:
+        """The org's runs (newest 1,000, by ``project`` and ``status``), each
+        with its summary, as CSV (default) or JSON lines: for a
+        spreadsheet, W&B or MLflow::
+
+            open("runs.csv", "wb").write(cloud.rl.export_runs(project="grpo"))
+        """
+        _format(format)
+        _status(status)
+        return self._call("GET", "/v1/rl/runs/export" + query({"format": format, "project": project, "status": status}),
+                          raw=True)
 
     def alerts(self, *, run_id: Optional[str] = None) -> Dict[str, Any]:
         """Alert rules (``alerts``), the ``kinds`` a rule can watch and the webhook ``event`` it sends."""
