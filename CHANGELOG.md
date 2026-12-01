@@ -4,6 +4,8 @@
 
 - RL evals (`cloud.rl`, sync and async), for the API from 2026-12-01:
   - `tasks(run_id, sort=, limit=, mask_infra=)`: the run by task with `summary`: pass@1 with `stderr` and `ci95` (over tasks, not pooled rollouts), `pass_at_k`, `pass_hat_k` (pass^k), `attempts` and the spread across `seeds`. `mask_infra=True` leaves out failures on kosa8's side (infra, quota). `export_tasks(run_id, format="csv"|"jsonl", mask_infra=)` downloads every task.
+  - `tasks(..., cursor=)` pages on with the answer's `next_cursor` (same `sort` and `mask_infra`).
+  - `export_compare(run_ids, format="csv"|"jsonl", mask_infra=)` and `export_leaderboard(format=, project=, status=, mask_infra=, limit=)` download compare and the leaderboard as files.
   - `compare(run_ids, mask_infra=)` takes the baseline first; each later run carries `paired` (diff, ci95, `verdict` better/worse/same/insufficient, `regressed` and `fixed` tasks). `compare_full()` answers the whole body (`baseline_id`, `mask_infra`).
   - `leaderboard(project=, status=, mask_infra=, limit=)`: the org's runs ranked by pass@1 with 95% intervals and `vs_leader` (leader, tied, behind).
   - `export_runs(format="csv"|"jsonl", project=, status=)`: every run with its summary.

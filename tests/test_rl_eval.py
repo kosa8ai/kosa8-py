@@ -42,6 +42,8 @@ def api(s):
         return 200, ROLLOUTS_CSV if fmt == "csv" else ROLLOUTS_JSONL
     if r == "GET /v1/rl/runs/run_1/tasks":
         return (200, b"task,attempts\nt1,2\n") if fmt == "csv" else (200, b'{"task":"t1"}\n') if fmt == "jsonl" else (200, TASKS)
+    if r in ("GET /v1/rl/compare", "GET /v1/rl/leaderboard") and fmt:
+        return 200, b"id,rank\nrun_1,1\n" if fmt == "csv" else b'{"id":"run_1"}\n'
     if r == "GET /v1/rl/runs/export":
         return 200, b"id,name\nrun_1,a\n" if fmt == "csv" else b'{"id":"run_1"}\n'
     a = ANSWERS.get(r)
@@ -122,6 +124,8 @@ class RLEval(unittest.TestCase):
         js = self.check(lambda c: c.rl.export_tasks("run_1", format="jsonl"), "GET /v1/rl/runs/run_1/tasks",
                         query={"format": ["jsonl"]})
         self.assertEqual(js, b'{"task":"t1"}\n')
+        self.check(lambda c: c.rl.tasks("run_1", sort="n", cursor="tc_1"), "GET /v1/rl/runs/run_1/tasks",
+                   query={"sort": ["n"], "cursor": ["tc_1"]})
         self.refuses(lambda c: c.rl.tasks("run_1", sort="worst"))
         self.refuses(lambda c: c.rl.export_tasks("run_1", format="xlsx"))
 
@@ -134,6 +138,10 @@ class RLEval(unittest.TestCase):
                           query={"ids": ["run_1,run_2"]})
         self.assertEqual(full["baseline_id"], "run_1")
         self.refuses(lambda c: c.rl.compare_full(["a", "b", "c", "d", "e"]))
+        f = self.check(lambda c: c.rl.export_compare(["run_1", "run_2"], mask_infra=True), "GET /v1/rl/compare",
+                       query={"ids": ["run_1,run_2"], "mask_infra": ["1"], "format": ["csv"]})
+        self.assertEqual(f, b"id,rank\nrun_1,1\n")
+        self.refuses(lambda c: c.rl.export_compare(["run_1", "run_2"], format="xlsx"))
 
     def test_leaderboard(self):
         lb = self.check(lambda c: c.rl.leaderboard(project="swe", status="finished", mask_infra=False, limit=5),
@@ -143,6 +151,10 @@ class RLEval(unittest.TestCase):
         self.check(lambda c: c.rl.leaderboard(), "GET /v1/rl/leaderboard", query={})
         self.refuses(lambda c: c.rl.leaderboard(status="done"))
         self.refuses(lambda c: c.rl.leaderboard(limit=101))
+        f = self.check(lambda c: c.rl.export_leaderboard(format="jsonl", project="swe"), "GET /v1/rl/leaderboard",
+                       query={"format": ["jsonl"], "project": ["swe"]})
+        self.assertEqual(f, b'{"id":"run_1"}\n')
+        self.refuses(lambda c: c.rl.export_leaderboard(format="tsv"))
 
     def test_export_runs(self):
         csv = self.check(lambda c: c.rl.export_runs(project="p"), "GET /v1/rl/runs/export",

@@ -443,7 +443,7 @@ class CloudRL(Calls):
         return self._call("GET", f"/v1/rl/runs/{q(run_id)}/export" + query(params), raw=True, then=_ndjson)
 
     def tasks(self, run_id: str, *, sort: Optional[str] = None, limit: Optional[int] = None,
-              mask_infra: Optional[bool] = None) -> Dict[str, Any]:
+              mask_infra: Optional[bool] = None, cursor: Optional[str] = None) -> Dict[str, Any]:
         """A run's rollouts by task, the worst first, and the eval numbers.
 
         A task is ``meta.task_id``, else ``meta.task``, else the group. The
@@ -455,7 +455,9 @@ class CloudRL(Calls):
         ..., "2": ..., ...}`` for every k all tasks reach), ``attempts`` and
         ``seeds`` (the run by ``meta.seed``, with the spread across seeds).
         ``mask_infra=True`` leaves out what failed on kosa8's side (infra,
-        quota). ``sort`` is ``fail`` (default), ``n`` or ``reward``::
+        quota). ``sort`` is ``fail`` (default), ``n`` or ``reward``.
+        ``next_cursor`` (``None`` on the last page) pages on: pass it back as
+        ``cursor`` with the same ``sort`` and ``mask_infra``::
 
             s = cloud.rl.tasks("run_a", mask_infra=True)["summary"]
             print(s["pass_at_1"], s["ci95"], s["pass_at_k"])
@@ -466,7 +468,7 @@ class CloudRL(Calls):
         if limit is not None:
             _whole("limit", limit, 1, 500)
         return self._call("GET", f"/v1/rl/runs/{q(run_id)}/tasks" + query(
-            {"sort": sort, "limit": limit, "mask_infra": mask_infra}), then=as_dict)
+            {"sort": sort, "limit": limit, "mask_infra": mask_infra, "cursor": cursor}), then=as_dict)
 
     def export_tasks(self, run_id: str, *, format: str = "csv", sort: Optional[str] = None,  # noqa: A002
                      mask_infra: Optional[bool] = None) -> bytes:
@@ -547,6 +549,14 @@ class CloudRL(Calls):
         """:meth:`compare`'s whole answer: ``{"runs", "baseline_id", "mask_infra"}``."""
         return self._call("GET", "/v1/rl/compare" + _compare_query(run_ids, mask_infra), then=as_dict)
 
+    def export_compare(self, run_ids: Sequence[str], *, format: str = "csv",  # noqa: A002
+                       mask_infra: Optional[bool] = None) -> bytes:
+        """:meth:`compare` as a file, one line per run with its paired test:
+        CSV (default) or JSON lines."""
+        _format(format)
+        return self._call("GET", "/v1/rl/compare" + _compare_query(run_ids, mask_infra) + "&" + query(
+            {"format": format}).lstrip("?"), raw=True)
+
     def leaderboard(self, *, project: Optional[str] = None, status: Optional[str] = None,
                     mask_infra: Optional[bool] = None, limit: Optional[int] = None) -> Dict[str, Any]:
         """The org's newest 100 runs (by ``project`` and ``status``) ranked by
@@ -564,6 +574,17 @@ class CloudRL(Calls):
             _whole("limit", limit, 1, 100)
         return self._call("GET", "/v1/rl/leaderboard" + query(
             {"project": project, "status": status, "mask_infra": mask_infra, "limit": limit}), then=as_dict)
+
+    def export_leaderboard(self, *, format: str = "csv", project: Optional[str] = None,  # noqa: A002
+                           status: Optional[str] = None, mask_infra: Optional[bool] = None,
+                           limit: Optional[int] = None) -> bytes:
+        """:meth:`leaderboard`'s ranked runs as a file: CSV (default) or JSON lines."""
+        _format(format)
+        _status(status)
+        if limit is not None:
+            _whole("limit", limit, 1, 100)
+        return self._call("GET", "/v1/rl/leaderboard" + query(
+            {"format": format, "project": project, "status": status, "mask_infra": mask_infra, "limit": limit}), raw=True)
 
     def export_runs(self, *, format: str = "csv", project: Optional[str] = None,  # noqa: A002
                     status: Optional[str] = None) -> bytes:
