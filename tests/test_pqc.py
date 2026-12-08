@@ -204,6 +204,28 @@ class PQC(unittest.TestCase):
         self.assertIsInstance(self.cloud.pqc, kosa8.CloudPQC)
         self.assertIn("self-assessment", (kosa8.CloudPQC.scan.__doc__ or "").lower())
 
+    def test_services_and_checkout_url(self):
+        from kosa8 import cloud_pqc
+        svc = self.cloud.pqc.services()
+        self.assertEqual([x["item"] for x in svc], ["pq_review", "pq_review_large", "pq_essentials", "pq_growth",
+                                                   "pq_fix_pack", "enterprise"])
+        self.assertEqual(svc[0], {"item": "pq_review", "name": "Readiness Review (up to 10 repositories)",
+                                  "kind": "one_time"})
+        self.assertEqual({x["kind"] for x in svc}, {"one_time", "monthly", "contact"})
+        svc[0]["item"] = "changed"
+        self.assertEqual(cloud_pqc.services()[0]["item"], "pq_review")
+        n = len(self.fake.seen)
+        url = self.cloud.pqc.checkout_url
+        self.assertEqual(url("pq_review"), "https://app.kosa8.com/pay/service/pq_review")
+        self.assertEqual(url("pq_growth", code="SPRING 25", email="a+b@acme.com"),
+                         "https://app.kosa8.com/pay/service/pq_growth?code=SPRING%2025&email=a%2Bb%40acme.com")
+        self.assertEqual(url("pq_fix_pack", email="x@y.io"), "https://app.kosa8.com/pay/service/pq_fix_pack?email=x%40y.io")
+        self.assertEqual(url("enterprise", code="X"), "https://cal.com/kosa8/30min")
+        for bad in ("nope", "", "PQ_REVIEW"):
+            with self.assertRaises(ValueError):
+                url(bad)
+        self.assertEqual(len(self.fake.seen), n)
+
     def test_async(self):
         fake = Fake()
         states = iter(["running", "done"])
@@ -230,6 +252,9 @@ class PQC(unittest.TestCase):
                 self.assertIn("ml_dsa_65", await cloud.pqc.key())
                 with self.assertRaises(ValueError):
                     await cloud.pqc.scan("a/b", gate={"min_score": -1})
+                self.assertEqual(cloud.pqc.checkout_url("pq_essentials"),
+                                 "https://app.kosa8.com/pay/service/pq_essentials")
+                self.assertEqual(len(cloud.pqc.services()), 6)
         asyncio.run(go())
 
 

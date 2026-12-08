@@ -10,6 +10,7 @@
   - Arguments are checked before anything is sent (at most 10 endpoints and 50 repositories, `ref` for one repository only, gate fields and `min_score` 0-100).
   - `TypedDict`s name the main shapes (`PqcJob`, `PqcProgram`, `PqcAttestation`, `PqcVerification`, ...); `kosa8.EXPERT_HELP_URL` and `kosa8.PQC_FINAL_STATES`.
   - Reports and attestations are self-assessments, not certifications. Expert help: https://kosa8.com/post-quantum-migration
+  - `services()` lists kosa8's post-quantum services (`item`, `name`, `kind`: `one_time`, `monthly` or `contact`) and `checkout_url(item, code=None, email=None)` answers the page that pays for one (`https://app.kosa8.com/pay/service/<item>`, `code` and `email` URL-encoded; `enterprise` answers `https://cal.com/kosa8/30min`; an unknown item raises `ValueError`). Neither calls the network; prices are at https://kosa8.com/pricing/#pq-services.
 
 ## 0.12.0 - 2026-12-01
 

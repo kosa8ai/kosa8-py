@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import urllib.parse
 from typing import Any, Dict, List, Mapping, Optional, Sequence, TypedDict, Union
 
 from ._calls import AsyncCalls, Calls, as_dict, key, q
@@ -35,6 +36,22 @@ PQC_FINAL_STATES = ("done", "failed", "skipped", "cancelled")
 #: The most endpoints, and repositories, one job takes.
 PQC_MAX_ENDPOINTS = 10
 PQC_MAX_REPOS = 50
+
+#: Where a post-quantum service is paid for: ``<base><item>``.
+PQ_CHECKOUT_BASE = "https://app.kosa8.com/pay/service/"
+
+#: Where the Enterprise service starts: a call with kosa8's people.
+PQ_ENTERPRISE_URL = "https://cal.com/kosa8/30min"
+
+#: kosa8's post-quantum services; prices are at https://kosa8.com/pricing/#pq-services.
+_PQ_SERVICES = (
+    ("pq_review", "Readiness Review (up to 10 repositories)", "one_time"),
+    ("pq_review_large", "Readiness Review (up to 50 repositories)", "one_time"),
+    ("pq_essentials", "Essentials retainer", "monthly"),
+    ("pq_growth", "Growth retainer (3-month minimum)", "monthly"),
+    ("pq_fix_pack", "5 extra fix pull requests", "one_time"),
+    ("enterprise", "Enterprise", "contact"),
+)
 
 #: Fields a gate takes.
 _GATE_FIELDS = ("min_score", "fail_on_fail", "require")
@@ -133,6 +150,36 @@ class PqcAttestation(TypedDict, total=False):
     content: Dict[str, Any]
     sha256: str
     signature: PqcSignature
+
+
+class PqService(TypedDict):
+    """One of :func:`services`: ``kind`` is ``one_time``, ``monthly`` or ``contact``."""
+    item: str
+    name: str
+    kind: str
+
+
+def services() -> List[PqService]:
+    """kosa8's post-quantum services, a fresh list each call:
+    ``[{"item", "name", "kind"}]``. No prices here; they are at
+    https://kosa8.com/pricing/#pq-services."""
+    return [PqService(item=i, name=n, kind=k) for i, n, k in _PQ_SERVICES]
+
+
+def checkout_url(item: str, code: Optional[str] = None, email: Optional[str] = None) -> str:
+    """The page that pays for one post-quantum service (no network call):
+    ``https://app.kosa8.com/pay/service/<item>``, with ``code`` (a discount or
+    referral code) and ``email`` as URL-encoded query parameters when given.
+    ``enterprise`` answers the booking page, ``https://cal.com/kosa8/30min``.
+    An item not in :func:`services` raises ``ValueError``."""
+    items = [i for i, _, _ in _PQ_SERVICES]
+    if item not in items:
+        raise ValueError(f"unknown post-quantum service {item!r}; it is one of {', '.join(items)}")
+    if item == "enterprise":
+        return PQ_ENTERPRISE_URL
+    params = [(k, v) for k, v in (("code", code), ("email", email)) if v]
+    query = urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
+    return PQ_CHECKOUT_BASE + item + ("?" + query if query else "")
 
 
 class PqcVerification(TypedDict, total=False):
@@ -388,6 +435,20 @@ class CloudPQC(Calls):
         still a self-assessment, not a certification."""
         return self._call("POST", "/v1/pqc/verify", _signed(document), then=as_dict)
 
+    # -- services (no network)
+
+    @staticmethod
+    def services() -> List[PqService]:
+        """kosa8's post-quantum services (see :func:`kosa8.cloud_pqc.services`).
+        Prices: https://kosa8.com/pricing/#pq-services"""
+        return services()
+
+    @staticmethod
+    def checkout_url(item: str, code: Optional[str] = None, email: Optional[str] = None) -> str:
+        """The page that pays for one service (see :func:`kosa8.cloud_pqc.checkout_url`);
+        a plain function, also on :class:`~kosa8.AsyncCloud` (not a coroutine)."""
+        return checkout_url(item, code, email)
+
 
 class AsyncCloudPQC(AsyncCalls, CloudPQC):
     """:class:`CloudPQC` for :class:`~kosa8.AsyncCloud`."""
@@ -414,5 +475,5 @@ class AsyncCloudPQC(AsyncCalls, CloudPQC):
 __all__ = [
     "CloudPQC", "AsyncCloudPQC", "EXPERT_HELP_URL", "PQC_FINAL_STATES", "PQC_MAX_ENDPOINTS", "PQC_MAX_REPOS",
     "PqcCheck", "PqcSignature", "PqcSignedReport", "PqcJobItem", "PqcJob", "PqcProgram", "PqcAttestation",
-    "PqcVerification",
+    "PqcVerification", "PqService", "services", "checkout_url", "PQ_CHECKOUT_BASE", "PQ_ENTERPRISE_URL",
 ]

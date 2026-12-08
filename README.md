@@ -209,6 +209,8 @@ cloud.pqc.key()                                     # public keys, to check a re
 
 Also `jobs()`, `job(id)`, `cancel(id)`, `program(id)`, `attestations()`, `attestation(id)` and `attestation_report(id)`; `AsyncCloud` has the same calls. Reports and attestations are self-assessments of what kosa8 observed, not certifications. For expert help with a migration: https://kosa8.com/post-quantum-migration
 
+Post-quantum services: `cloud.pqc.services()` lists them (`item`, `name`, `kind`) and `cloud.pqc.checkout_url("pq_review", code=None, email=None)` gives the page that pays for one, with no network call (`enterprise` gives a booking link). Prices are at https://kosa8.com/pricing/#pq-services.
+
 ### Browsers (headless Chromium over CDP)
 
 A cloud browser is headless Chromium you drive over CDP with Playwright or
