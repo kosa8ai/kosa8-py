@@ -187,6 +187,28 @@ cloud.approvals.list()                   # T3 actions waiting on a person
 
 `enable`, `resume_all` and `approvals.approve` / `reject` need a person's credential; anything else raises `Kosa8HumanApprovalRequiredError` (403 `human_required`). An agent never approves its own action: a person approves in the web app, desktop, CLI or Slack.
 
+### Post-quantum cryptography
+
+`cloud.pqc` validates a repository (or a whole platform of them) against post-quantum migration and can start `pq-*` AI agents that open draft pull requests. A job runs kosa8's scanner and live TLS handshakes in a fresh sandbox and signs its report with Ed25519 and ML-DSA-65.
+
+```python
+job = cloud.pqc.scan("acme/api", ref="main", endpoints=["api.acme.com"],
+                     agents=["pq-inventory"], gate={"min_score": 70})
+job = cloud.pqc.wait(job["id"], timeout=1800)     # polls until done, failed or cancelled
+print(job["score"], job["counts"], job["fix"])     # checks that need fixing
+print(cloud.pqc.report(job["id"]))                 # the signed report as Markdown
+assert cloud.pqc.verify(job)["valid"]              # both signatures, against kosa8's keys
+
+program = cloud.pqc.scan(["acme/api", "acme/web"])  # a whole platform: one job each
+cloud.pqc.catalog()                                 # the checks and pq-* agents
+cloud.pqc.posture()                                 # each sandbox's post-quantum status
+att = cloud.pqc.attest()                            # attest the org (valid 30 days)
+cloud.pqc.share(att["id"])                          # a public link (admin); unshare() takes it down
+cloud.pqc.key()                                     # public keys, to check a report offline
+```
+
+Also `jobs()`, `job(id)`, `cancel(id)`, `program(id)`, `attestations()`, `attestation(id)` and `attestation_report(id)`; `AsyncCloud` has the same calls. Reports and attestations are self-assessments of what kosa8 observed, not certifications. For expert help with a migration: https://kosa8.com/post-quantum-migration
+
 ### Browsers (headless Chromium over CDP)
 
 A cloud browser is headless Chromium you drive over CDP with Playwright or

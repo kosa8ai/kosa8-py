@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0 - 2026-12-08
+
+- Post-quantum cryptography (`cloud.pqc`, sync and async), for the `/v1/pqc` API:
+  - `scan(repo, ref=, endpoints=, checks=, agents=, agent=, validate=, gate=)` starts a job (a list of repositories starts a whole-platform program); `job(id)`, `jobs()`, `cancel(id)`, `report(id)` (Markdown), `program(id)` and `wait(id, timeout=, interval=)`, which polls a job (or a `pqp_` program) until it ends and raises `Kosa8TimeoutError` past `timeout`.
+  - `catalog()` (checks and `pq-*` agents) and `posture()` (each sandbox's post-quantum status, agent keys, latest attestation).
+  - `attest(share=)`, `attestations()`, `attestation(id)`, `attestation_report(id)`, `share(id)` and `unshare(id)`.
+  - `key()` (kosa8's Ed25519 and ML-DSA-65 public keys) and `verify(document)`, which takes `{content, signature}`, a finished job, a program answer or an attestation.
+  - Arguments are checked before anything is sent (at most 10 endpoints and 50 repositories, `ref` for one repository only, gate fields and `min_score` 0-100).
+  - `TypedDict`s name the main shapes (`PqcJob`, `PqcProgram`, `PqcAttestation`, `PqcVerification`, ...); `kosa8.EXPERT_HELP_URL` and `kosa8.PQC_FINAL_STATES`.
+  - Reports and attestations are self-assessments, not certifications. Expert help: https://kosa8.com/post-quantum-migration
+
 ## 0.12.0 - 2026-12-01
 
 - RL evals (`cloud.rl`, sync and async), for the API from 2026-12-01:
