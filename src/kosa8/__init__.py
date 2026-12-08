@@ -88,6 +88,7 @@ from .cloud_features import (
 )
 from .cloud_more import CloudBurst, CloudEmbeds, CloudPreviewDomains, CloudRecordings, CloudTokens
 from .cloud_bots import AsyncCloudApprovals, AsyncCloudBots, CloudApprovals, CloudBots
+from .cloud_pqc import AsyncCloudPQC, CloudPQC, EXPERT_HELP_URL, PQC_FINAL_STATES
 from .client import ExecResult, ExploreBranch, ExploreResult, Kosa8Client, Sandbox
 from .toolbox import Artifact, CodeResult, GitResult, ShellResult
 from .errors import (
@@ -241,6 +242,10 @@ __all__ = [
     "AsyncCloudBots",
     "CloudApprovals",
     "AsyncCloudApprovals",
+    "CloudPQC",
+    "AsyncCloudPQC",
+    "EXPERT_HELP_URL",
+    "PQC_FINAL_STATES",
     "Kosa8NotFoundError",
     "Kosa8ConflictError",
     "Kosa8GitHubNotConnectedError",

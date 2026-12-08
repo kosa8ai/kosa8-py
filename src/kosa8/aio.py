@@ -93,6 +93,7 @@ from .cloud_api import (
 )
 from .cloud_browser import AsyncCloudAI, AsyncCloudBrowser, AsyncCloudBrowsers
 from .cloud_bots import AsyncCloudApprovals, AsyncCloudBots
+from .cloud_pqc import AsyncCloudPQC
 from .errors import (
     Kosa8ApiError,
     Kosa8ConnectionError,
@@ -245,6 +246,8 @@ class AsyncCloud:
         self.approvals = AsyncCloudApprovals(self)
         #: Autopilot bots (see :class:`kosa8.cloud_bots.CloudBots`).
         self.bots = AsyncCloudBots(self, self.approvals)
+        #: Post-quantum jobs, posture and attestations (see :class:`kosa8.cloud_pqc.CloudPQC`).
+        self.pqc = AsyncCloudPQC(self)
 
     def __repr__(self) -> str:
         return f"AsyncCloud(base_url={self.base_url!r})"
