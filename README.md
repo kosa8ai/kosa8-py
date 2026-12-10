@@ -20,7 +20,7 @@ pip install kosa8
 
 ## Quickstart: kosa8 Cloud
 
-Sign up free at https://app.kosa8.com (the Starter tier, no card), then either run `kosa8 login`
+Sign up at https://app.kosa8.com and pick a paid plan (https://kosa8.com/pricing/), then either run `kosa8 login`
 (the SDK reads the key it keeps in `~/.kosa8/cloud.json`) or make an API key and set
 `KOSA8_API_KEY`. That is all you need to run the code below.
 
