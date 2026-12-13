@@ -792,6 +792,15 @@ class Kosa8Cloud:
         """Daily spend, top sandboxes, credit left and projected month-end spend."""
         return self.account.usage_insights()
 
+    def upgrade(self, plan: Optional[str] = None, **kw: Any) -> Dict[str, Any]:
+        """What an upgrade costs and adds, and the link where the person
+        presses Upgrade; never charges::
+
+            u = cloud.upgrade()            # the next plan up
+            print(u["agent_message"])      # relay it to the person
+        """
+        return self.account.upgrade(plan, **kw)
+
     def pricing(self) -> Dict[str, Any]:
         """The rate card: per vCPU-hour, GiB-hour, browser-hour, sizes and plans."""
         return self.account.pricing()

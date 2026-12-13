@@ -276,6 +276,9 @@ class AsyncCloud:
     async def usage_insights(self) -> Dict[str, Any]:
         return await self.account.usage_insights()
 
+    async def upgrade(self, plan: Optional[str] = None, **kw: Any) -> Dict[str, Any]:
+        return await self.account.upgrade(plan, **kw)
+
     async def pricing(self) -> Dict[str, Any]:
         return await self.account.pricing()
 

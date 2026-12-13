@@ -66,6 +66,24 @@ class CloudAccount(Calls):
         """Daily spend, top sandboxes, credit left and projected month-end spend."""
         return self._call("GET", "/v1/usage/insights", then=as_dict)
 
+    def upgrade(self, plan: Optional[str] = None, *, seats: Optional[int] = None, yearly: Optional[bool] = None) -> Dict[str, Any]:
+        """What an upgrade costs and adds, and the link where the person
+        presses Upgrade (``GET /v1/billing/upgrade``). With no plan, the next
+        one up. Never charges and never changes the plan: give
+        ``agent_message`` to the person."""
+        q: List[str] = []
+        if plan is not None:
+            if plan not in ("solo", "pro", "team", "scale"):
+                raise ValueError("plan is solo, pro, team or scale")
+            q.append("plan=" + plan)
+        if seats is not None:
+            if not isinstance(seats, int) or not 1 <= seats <= 1000:
+                raise ValueError("seats is a whole number from 1 to 1000")
+            q.append("seats=" + str(seats))
+        if yearly is not None:
+            q.append("yearly=" + ("1" if yearly else "0"))
+        return self._call("GET", "/v1/billing/upgrade" + ("?" + "&".join(q) if q else ""), then=as_dict)
+
     def images(self) -> List[Dict[str, Any]]:
         """Images behind the templates the org's hosts offer, with tag and digest."""
         return self._call("GET", "/v1/images", then=key("images", list))
