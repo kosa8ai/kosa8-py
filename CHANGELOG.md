@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 - 2026-12-13
+
+- `cloud.upgrade(plan=None, seats=None, yearly=None)` (and `cloud.account.upgrade`, sync and async): what an upgrade costs and adds, `upgrade_url` and `agent_message`, from `GET /v1/billing/upgrade`. With no plan, the next one up. It never charges or changes the plan: the person opens the link and presses Upgrade on Billing.
+- Docs: kosa8 Cloud needs a paid plan (no free Starter, no card-free sign-up).
+
 ## 0.12.0 - 2026-12-01
 
 - RL evals (`cloud.rl`, sync and async), for the API from 2026-12-01:
