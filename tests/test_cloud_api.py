@@ -60,6 +60,7 @@ ANSWERS = {
     "POST /v1/limits/request": {"requested": {"max_running": 50, "from": 10}},
     "GET /v1/usage": {"month": "2026-11"},
     "GET /v1/usage/insights": {"daily": []},
+    "GET /v1/billing/upgrade": {"target": "team", "agent_message": "open the link"},
     "GET /v1/images": {"images": [{"template": "python", "digest": "sha256:x"}]},
     "GET /v1/lineage": {"nodes": [], "roots": [], "forked": 0},
     "GET /v1/checkpoints": {"sandboxes": []},
@@ -207,6 +208,14 @@ class Groups(unittest.TestCase):
         with self.assertRaises(ValueError):
             sync.ai.gateway_url("openai", "../admin")
         self.check(lambda c: c.ai.usage("2026-11"), "GET /v1/ai/usage", query={"month": ["2026-11"]})
+
+    def test_upgrade_link(self):
+        self.check(lambda c: c.account.upgrade(), "GET /v1/billing/upgrade", query={})
+        self.check(lambda c: c.account.upgrade("team", seats=2, yearly=True), "GET /v1/billing/upgrade",
+                   query={"plan": ["team"], "seats": ["2"], "yearly": ["1"]})
+        sync, _, _ = both(api)
+        with self.assertRaises(ValueError):
+            sync.account.upgrade("gold")
 
     def test_browsers_cdp(self):
         from kosa8.cloud_browser import CDP_PATH, cdp_path
