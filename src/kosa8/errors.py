@@ -106,6 +106,21 @@ class Kosa8ApiError(Kosa8Error):
         return _body_str(self.body, "agent_message")
 
     @property
+    def pay_url(self) -> Optional[str]:
+        """The link the person who pays opens (a plan or credit checkout)."""
+        return _body_str(self.body, "pay_url")
+
+    @property
+    def pay_command(self) -> Optional[str]:
+        """The one CLI command that pays and waits: ``kosa8 upgrade solo --wait``."""
+        return _body_str(self.body, "pay_command")
+
+    @property
+    def status_url(self) -> Optional[str]:
+        """Where to poll until it is paid (``paid_when`` says what to look for)."""
+        return _body_str(self.body, "status_url")
+
+    @property
     def request_url(self) -> Optional[str]:
         """429 ``quota_exceeded``: where to ask for a higher limit."""
         return _body_str(self.body, "request_url")
