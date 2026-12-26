@@ -100,6 +100,26 @@ CLOUD_TOKEN_PREFIX = "k8c_tok_"
 #: default User-Agent (Cloudflare error 1010, a bare 403).
 USER_AGENT = f"kosa8-python/{__version__}"
 
+_INTEGRATIONS: list = []
+
+
+def set_integration(token: str) -> None:
+    """Name the package that wraps this SDK in the User-Agent, as
+    ``name/version`` (``langchain-kosa8/0.3.0``), so kosa8 can tell which
+    integration a new account came through. ``KOSA8_INTEGRATION`` does the
+    same from the environment."""
+    t = str(token).strip()
+    if t and len(t) <= 60 and " " not in t and t not in _INTEGRATIONS:
+        _INTEGRATIONS.append(t)
+
+
+def _user_agent() -> str:
+    extra = list(_INTEGRATIONS)
+    env = os.environ.get("KOSA8_INTEGRATION", "").strip()
+    if env and " " not in env and env not in extra:
+        extra.append(env[:60])
+    return " ".join([*extra, USER_AGENT]) if extra else USER_AGENT
+
 #: A ttl_s is from 60 seconds to 90 days.
 MIN_TTL_S = 60
 MAX_TTL_S = 7776000
@@ -952,7 +972,7 @@ class Kosa8Cloud:
         headers = {
             "Authorization": f"Bearer {self._key}",
             "Accept": "application/octet-stream" if raw else "application/json",
-            "User-Agent": USER_AGENT,
+            "User-Agent": _user_agent(),
         }
         if extra:
             headers.update(extra)

@@ -182,3 +182,16 @@ class ClientSideErrorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_payment_error_exposes_pay_fields():
+    from kosa8.errors import Kosa8ApiError
+
+    e = Kosa8ApiError(
+        "plan required",
+        status=402,
+        body={"pay_url": "https://app.kosa8.com/pay/o.x", "pay_command": "kosa8 upgrade solo --wait", "status_url": "/v1/me"},
+    )
+    assert e.pay_url.endswith("/pay/o.x")
+    assert e.pay_command == "kosa8 upgrade solo --wait"
+    assert e.status_url == "/v1/me"

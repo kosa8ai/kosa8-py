@@ -18,6 +18,7 @@ from .checkpoints import (
     MemoryCheckpointStore,
 )
 from .cloud import (
+    set_integration,
     DEFAULT_CLOUD_URL,
     RUN_LABEL,
     CloudExecResult,
@@ -130,6 +131,7 @@ Cloud = Kosa8Cloud
 from ._version import __version__  # noqa: E402
 
 __all__ = [
+    "set_integration",
     "AI_PROVIDERS",
     "AsyncCloudAI",
     "AsyncCloudBrowser",
