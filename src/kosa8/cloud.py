@@ -79,6 +79,7 @@ from .cloud_api import (
     push_body,
     repo_body,
 )
+from .quick import QuickJobs
 from .cloud_features import (
     CloudBackgroundExec,
     CloudCodeContexts,
@@ -844,6 +845,19 @@ class Kosa8Cloud:
     def checkpoints(self) -> Dict[str, Any]:
         """Checkpoints of every running or sleeping sandbox (up to 25)."""
         return self.account.checkpoints()
+
+    def recommend(self) -> Dict[str, Any]:
+        """What to do next: ``recommended`` (each with its reason, from your own use), ``suggest`` and every ready job. Starts nothing."""
+        return self._request("GET", "/v1/start") or {}
+
+    def helpers(self, sandbox_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Everything that works by itself (agent tasks, bots, schedules, evals, your own agents), those that need a person first; or one sandbox's."""
+        q = f"?sandbox_id={urllib.parse.quote(sandbox_id, safe='')}" if sandbox_id else ""
+        return (self._request("GET", "/v1/helpers" + q) or {}).get("helpers", [])
+
+    def plan_start(self, say: str, *, file: Optional[str] = None) -> Dict[str, Any]:
+        """Plain words to the calls that do them: ``needs`` (ask for it first), ``create`` for a sandbox and ``task`` for the AI agent. Starts nothing."""
+        return self._request("POST", "/v1/start", {"say": say, **({"file": file} if file else {})})
 
     def templates(self) -> List[Dict[str, Any]]:
         """The templates the org can start: ``key``, ``cpus``, ``mem_mb``, ``image``, ``regions``, ``warm``."""
@@ -1741,7 +1755,7 @@ class CloudExecStream:
                                failure_class=None if code is None else ("ok" if code == 0 else "exit_nonzero"))
 
 
-class CloudSandbox:
+class CloudSandbox(QuickJobs):
     """One cloud sandbox. ``info`` is its state as of the last call.
 
     ``checkpoint``, ``checkpoints``, ``rewind``, ``fork``, ``ports`` and

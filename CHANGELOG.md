@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 - 2026-12-28
+
+- Recommendations: `cloud.recommend()` says what to do next from your own use, `cloud.plan_start("make a quiz")` turns words into the calls that do them, and `box.quick_next()` suggests the next step.
+- Quick jobs, sync and async: `box.quick_jobs()` lists what a sandbox can do in plain words, `box.quick_plan("find my biggest files")` turns words into a job, and `box.quick_run(plan)` does it and answers with a sentence. A command kosa8 AI wrote runs only with `confirmed=True`.
+
 ## 0.14.0 - 2026-12-27
 
 - Refusals that need payment carry `pay_url`, `pay_command` (`kosa8 upgrade solo --wait`) and `status_url` on the error, so an agent can hand the person one link or one command and wait until it is paid.

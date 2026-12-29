@@ -67,6 +67,7 @@ from .cloud import (
     MAX_FORK,
     MAX_FORK_PER_CALL,
 )
+from .quick import AsyncQuickJobs
 from .cloud_features import (
     AsyncCloudBackgroundExec,
     AsyncCloudCodeContexts,
@@ -331,6 +332,19 @@ class AsyncCloud:
     async def ai_usage(self, month: Optional[str] = None) -> Dict[str, Any]:
         return await self.ai.usage(month)
 
+    async def recommend(self) -> Dict[str, Any]:
+        """See :meth:`kosa8.Kosa8Cloud.recommend`."""
+        return await self._request("GET", "/v1/start") or {}
+
+    async def helpers(self, sandbox_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """See :meth:`kosa8.Kosa8Cloud.helpers`."""
+        q = f"?sandbox_id={urllib.parse.quote(sandbox_id, safe='')}" if sandbox_id else ""
+        return (await self._request("GET", "/v1/helpers" + q) or {}).get("helpers", [])
+
+    async def plan_start(self, say: str, *, file: Optional[str] = None) -> Dict[str, Any]:
+        """See :meth:`kosa8.Kosa8Cloud.plan_start`."""
+        return await self._request("POST", "/v1/start", {"say": say, **({"file": file} if file else {})})
+
     async def templates(self) -> List[Dict[str, Any]]:
         return (await self._request("GET", "/v1/templates") or {}).get("templates", [])
 
@@ -538,7 +552,7 @@ class AsyncCloudSandboxes:
         return await box.grade(cmd, **kw)
 
 
-class AsyncCloudSandbox:
+class AsyncCloudSandbox(AsyncQuickJobs):
     """One cloud sandbox, async. ``info`` is its state as of the last call."""
 
     def __init__(self, cloud: AsyncCloud, info: Dict[str, Any]) -> None:
@@ -604,6 +618,10 @@ class AsyncCloudSandbox:
     @property
     def code_contexts(self) -> AsyncCloudCodeContexts:
         return AsyncCloudCodeContexts(self._cloud, self._path())
+
+    async def ports(self) -> List[Dict[str, Any]]:
+        """See :meth:`kosa8.CloudSandbox.ports`."""
+        return (await self._cloud._request("GET", self._path("/ports")) or {}).get("ports", [])
 
     async def exec_background(self, cmd: Union[str, Sequence[str]], *, image: Optional[str] = None,
                               env: Optional[Mapping[str, str]] = None,
